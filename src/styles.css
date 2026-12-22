@@ -421,6 +421,20 @@ body {
   background: #fff5f5;
 }
 
+/* Bordered boxes: the first and last child sit flush with the box's padding
+   instead of adding their own margin to it. */
+.harness-banner > :first-child,
+.harness-danger-zone > :first-child,
+.harness-item > :first-child {
+  margin-top: 0;
+}
+
+.harness-banner > :last-child,
+.harness-danger-zone > :not([hidden]):last-child,
+.harness-danger-zone > :has(+ [hidden]:last-child) {
+  margin-bottom: 0;
+}
+
 .harness-account button.harness-danger {
   background: var(--harness-danger);
   border-color: var(--harness-danger);
@@ -539,6 +553,11 @@ body {
   gap: 12px;
   align-items: center;
   flex-wrap: wrap;
+  margin-bottom: 0;
+}
+
+.harness-card-actions + .harness-error {
+  margin-top: 12px;
 }
 
 .harness-developer button,
@@ -805,4 +824,9 @@ body {
 .harness-item-actions {
   display: flex;
   gap: 8px;
+  margin-bottom: 0;
+}
+
+.harness-item-actions + .harness-error {
+  margin-top: 12px;
 }
