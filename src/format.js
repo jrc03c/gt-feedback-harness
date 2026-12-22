@@ -64,3 +64,25 @@ export function normalizeGithubUsername(input) {
 export function isGithubUsername(name) {
   return /^[a-z0-9]([a-z0-9]|-(?=[a-z0-9])){0,38}$/.test(name)
 }
+
+// The rows of an item's Context block, as [term, value] pairs; empty values
+// are kept so callers decide whether to show them.
+export function contextRows(context, format = formatDate) {
+  const c = context || {}
+  const rows = [
+    ["Lines", formatLines(c.lines)],
+    ["Run id", c.runId || ""],
+    ["Program", c.programName || ""],
+    ["Node", c.nodeId || ""],
+    [
+      "Viewport",
+      c.viewport ? `${c.viewport.width} x ${c.viewport.height}` : "",
+    ],
+    ["Browser", c.userAgent || ""],
+    ["Captured", c.capturedAt ? format(c.capturedAt) : ""],
+  ]
+  for (const [name, value] of Object.entries(c.variables || {}))
+    rows.push([`Variable ${name}`, JSON.stringify(value)])
+  if (c.variablesTruncated) rows.push(["Variables", "truncated at 100 KB"])
+  return rows
+}

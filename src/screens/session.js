@@ -1,5 +1,5 @@
 import { withDeveloper } from "./developer.js"
-import { formatDate, formatLines } from "../format.js"
+import { contextRows, formatDate } from "../format.js"
 import { renderProgramHeading } from "./heading.js"
 import { renderTree, toDom } from "../annotations/render.js"
 import { flattenToPng } from "../annotations/flatten.js"
@@ -173,26 +173,7 @@ async function itemCard(item, program, store, lightbox) {
   }
 
   const dl = card.querySelector("dl")
-  const context = item.context || {}
-  const rows = [
-    ["Lines", formatLines(context.lines)],
-    ["Run id", context.runId || ""],
-    ["Program", context.programName || ""],
-    ["Node", context.nodeId || ""],
-    [
-      "Viewport",
-      context.viewport
-        ? `${context.viewport.width} x ${context.viewport.height}`
-        : "",
-    ],
-    ["Browser", context.userAgent || ""],
-    ["Captured", context.capturedAt ? formatDate(context.capturedAt) : ""],
-  ]
-  for (const [name, value] of Object.entries(context.variables || {}))
-    rows.push([`Variable ${name}`, JSON.stringify(value)])
-  if (context.variablesTruncated)
-    rows.push(["Variables", "truncated at 100 KB"])
-  for (const [term, value] of rows) {
+  for (const [term, value] of contextRows(item.context)) {
     const dt = document.createElement("dt")
     const dd = document.createElement("dd")
     dt.textContent = term

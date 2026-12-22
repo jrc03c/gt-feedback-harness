@@ -2,6 +2,8 @@ import { withDeveloper } from "./developer.js"
 import { formatDate, formatDuration } from "../format.js"
 import { renderProgramHeading } from "./heading.js"
 import { sortSessions } from "./inbox-sort.js"
+import { buildExportHtml, collectExport, exportFilename } from "../export.js"
+import { download } from "../download.js"
 
 const COLUMNS = [
   ["reviewer", "Reviewer"],
@@ -29,6 +31,10 @@ export async function mountInbox({
         <main class="harness-home harness-inbox">
           <p><a href="?dev">All programs</a></p>
           <h1></h1>
+          <p class="harness-export">
+            <button type="button" data-action="export">Export all feedback</button>
+            <span class="harness-export-note" hidden></span>
+          </p>
           <label><input type="checkbox" /> Only sessions with unresolved items</label>
           <table>
             <thead><tr></tr></thead>
@@ -41,6 +47,7 @@ export async function mountInbox({
       const tbody = root.querySelector("tbody")
       const errorBox = root.querySelector(".harness-error")
       const filter = root.querySelector("input[type=checkbox]")
+      bindExport(root.querySelector(".harness-export"), store, programId)
       let sort = { column: "started", direction: "desc" }
 
       const headRow = root.querySelector("thead tr")
@@ -142,5 +149,46 @@ export async function mountInbox({
       filter.addEventListener("change", draw)
       draw()
     },
+  })
+}
+
+// Downloads all of the program's feedback as one standalone HTML file.
+function bindExport(box, store, programId) {
+  const button = box.querySelector("button")
+  const note = box.querySelector(".harness-export-note")
+  const label = button.textContent
+  const say = (text, isError = false) => {
+    note.textContent = text
+    note.classList.toggle("harness-error", isError)
+    note.hidden = !text
+  }
+  button.addEventListener("click", async () => {
+    button.disabled = true
+    button.textContent = "Exporting…"
+    say("")
+    try {
+      const { program, sessions, missing } = await collectExport({
+        store,
+        programId,
+        onProgress: (done, total) => {
+          if (total > 0) button.textContent = `Exporting… ${done} / ${total}`
+        },
+      })
+      const html = buildExportHtml({
+        program,
+        sessions,
+        timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      })
+      download(new Blob([html], { type: "text/html" }), exportFilename(program))
+      if (missing > 0)
+        say(
+          `${missing} screenshot${missing === 1 ? "" : "s"} could not be downloaded and ${missing === 1 ? "is" : "are"} missing from the file.`,
+        )
+    } catch (error) {
+      say(`Could not export the feedback: ${error.message}`, true)
+    } finally {
+      button.disabled = false
+      button.textContent = label
+    }
   })
 }

@@ -1,5 +1,6 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
+import { readFile } from "node:fs/promises"
 import { withPage } from "../helpers/browser.js"
 
 async function open(page, baseUrl) {
@@ -413,5 +414,172 @@ test("the inbox and session views carry the account bar", async () => {
       signout: 1,
       first: "harness-topbar",
     })
+  })
+})
+
+// Replaces the page with the downloaded file's contents, as if it had been
+// opened on its own.
+async function openExport(page, download) {
+  await page.setContent(await readFile(await download.path(), "utf8"), {
+    waitUntil: "load",
+  })
+}
+
+async function exportFile(page, baseUrl) {
+  await page.goto(`${baseUrl}/test/fixtures/inbox.html`)
+  await page.waitForFunction(() => window.fixtureReady === true)
+  await page.evaluate(() => window.mountInbox())
+  await page.waitForSelector('.harness-inbox [data-action="export"]')
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    page.click('.harness-inbox [data-action="export"]'),
+  ])
+  return download
+}
+
+test("exporting downloads one standalone HTML file with every item", async () => {
+  await withPage(async ({ page, baseUrl }) => {
+    const download = await exportFile(page, baseUrl)
+    assert.match(
+      download.suggestedFilename(),
+      /^demo-feedback-\d{4}-\d{2}-\d{2}\.html$/,
+    )
+    await page.waitForFunction(
+      () =>
+        document.querySelector('.harness-inbox [data-action="export"]')
+          .textContent === "Export all feedback",
+    )
+    assert.equal(
+      await page.locator(".harness-export-note").isHidden(),
+      true,
+      "nothing was missing",
+    )
+
+    // Open the file on its own, offline, and check it stands alone.
+    const requests = []
+    const viewer = page
+    await page.context().setOffline(true)
+    page.on("request", request => requests.push(request.url()))
+    await openExport(page, download)
+    assert.match(await viewer.locator("h1").innerText(), /Demo\s+abc1234/)
+    assert.equal(await viewer.locator(".session").count(), 1)
+    assert.match(await viewer.locator(".session h2").innerText(), /Alice/)
+    assert.deepEqual(
+      await viewer
+        .locator(".item .text")
+        .evaluateAll(els => els.map(e => e.textContent)),
+      ["Button is misaligned", "Second", "No picture"],
+    )
+    assert.deepEqual(
+      await viewer
+        .locator(".shot img")
+        .evaluateAll(els =>
+          els.map(e => [e.complete, e.naturalWidth, e.naturalHeight]),
+        ),
+      [
+        [true, 400, 300],
+        [true, 400, 300],
+      ],
+    )
+    // The overlay covers the screenshot exactly, so annotations line up.
+    const boxes = await viewer
+      .locator(".shot")
+      .first()
+      .evaluate(shot => {
+        const rect = el => {
+          const r = el.getBoundingClientRect()
+          return [r.x, r.y, r.width, r.height].map(Math.round)
+        }
+        return [
+          rect(shot.querySelector("img")),
+          rect(shot.querySelector("svg")),
+          shot.querySelectorAll("svg path").length,
+        ]
+      })
+    assert.deepEqual(boxes[0], boxes[1])
+    assert.equal(boxes[0][2], 400)
+    assert.ok(boxes[2] >= 1)
+    assert.match(
+      await viewer.locator(".item").first().locator("dl").textContent(),
+      /Variable name"Alice"/,
+    )
+    assert.deepEqual(
+      requests.filter(url => !url.startsWith("data:")),
+      [],
+    )
+  })
+})
+
+test("the exported file's checkbox hides resolved items", async () => {
+  await withPage(async ({ page, baseUrl }) => {
+    const download = await exportFile(page, baseUrl)
+    await openExport(page, download)
+    const visible = () =>
+      page
+        .locator(".item")
+        .evaluateAll(els =>
+          els.filter(e => e.offsetParent !== null).map(e => e.id),
+        )
+    assert.deepEqual(await visible(), ["item-i-1", "item-i-2", "item-i-3"])
+    await page.check("#hide-resolved")
+    assert.deepEqual(await visible(), ["item-i-1", "item-i-3"])
+    // A session whose items are all resolved disappears with them.
+    await page.evaluate(() => {
+      for (const item of document.querySelectorAll(".item"))
+        item.classList.add("resolved")
+    })
+    assert.equal(
+      await page.locator(".session").evaluate(e => e.offsetParent !== null),
+      false,
+    )
+    await page.uncheck("#hide-resolved")
+    assert.equal(await page.locator(".item:visible").count(), 3)
+  })
+})
+
+test("a screenshot that cannot be downloaded is reported and the export still completes", async () => {
+  await withPage(async ({ page, baseUrl }) => {
+    await page.goto(`${baseUrl}/test/fixtures/inbox.html`)
+    await page.waitForFunction(() => window.fixtureReady === true)
+    await page.evaluate(() => {
+      window.store.state.screenshots.delete("s-1/i-2.webp")
+      return window.mountInbox()
+    })
+    const [download] = await Promise.all([
+      page.waitForEvent("download"),
+      page.click('.harness-inbox [data-action="export"]'),
+    ])
+    await page.waitForSelector(".harness-export-note:not([hidden])")
+    assert.match(
+      await page.locator(".harness-export-note").innerText(),
+      /1 screenshot could not be downloaded/,
+    )
+    await openExport(page, download)
+    assert.equal(await page.locator(".shot img").count(), 1)
+    assert.equal(await page.locator(".missing").count(), 1)
+  })
+})
+
+test("a failed export shows an error and the button works again", async () => {
+  await withPage(async ({ page, baseUrl }) => {
+    await page.goto(`${baseUrl}/test/fixtures/inbox.html`)
+    await page.waitForFunction(() => window.fixtureReady === true)
+    await page.evaluate(() => window.mountInbox())
+    await page.waitForSelector('.harness-inbox [data-action="export"]')
+    await page.evaluate(() => {
+      window.store.listItems = async () => {
+        throw new Error("network down")
+      }
+    })
+    await page.click('.harness-inbox [data-action="export"]')
+    await page.waitForSelector(".harness-export-note.harness-error")
+    assert.match(
+      await page.locator(".harness-export-note").innerText(),
+      /Could not export the feedback: network down/,
+    )
+    assert.equal(
+      await page.locator('.harness-inbox [data-action="export"]').isDisabled(),
+      false,
+    )
   })
 })

@@ -584,6 +584,18 @@ body {
 }
 
 /* Inbox and session views */
+.harness-export {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.harness-export-note {
+  font-size: 13px;
+  color: #555;
+}
+
 .harness-inbox table {
   width: 100%;
   border-collapse: collapse;

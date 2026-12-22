@@ -18,6 +18,8 @@ Your GitHub username and a Sign out button sit at the top of every developer pag
 
 The account page also holds the **Developers** list: the GitHub usernames allowed to use the developer pages. Anyone on the list can add a username (that person can then sign in straight away) or remove one. The list is enforced by the database (`public.allowed_developers`), and its permanent entry cannot be removed, so the list can never be emptied.
 
+A program's inbox has an **Export all feedback** button. It downloads one standalone HTML file with every feedback item, grouped by session, with screenshots and annotations embedded, so it can be sent to someone who has no access to the harness. The file works offline, has a checkbox that hides resolved items, and also carries the feedback as JSON in a `<script type="application/json" id="feedback-data">` element. Sessions without feedback are left out.
+
 Feedback appears in your inbox. Sessions with unresolved items are flagged, and the table sorts by any column when you click its header. Each item shows the annotated screenshot, the typed text, the source lines that were on screen, and the run's variables. Click a screenshot to see it full size or open it in a new tab. You can mark items resolved (they turn gray), download the annotated PNG, and delete sessions.
 
 ### For reviewers
