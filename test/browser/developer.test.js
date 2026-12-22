@@ -340,3 +340,25 @@ test("a collapsible note under the form explains where to find a program's key",
       )
   })
 })
+
+test("a GitHub account that is not on the developer list sees why, and can sign out", async () => {
+  await withPage(async ({ page, baseUrl }) => {
+    await open(page, baseUrl)
+    await page.evaluate(() => {
+      window.store.state.developers = [
+        { github_username: "someone-else", added_by: null, permanent: true },
+      ]
+    })
+    await page.click(".harness-signin button")
+    await page.waitForSelector(".harness-not-listed")
+    const text = await page.locator(".harness-not-listed").innerText()
+    assert.match(text, /octocat/)
+    assert.match(text, /isn't on the developer list/)
+    assert.equal(await page.locator(".harness-program-card").count(), 0)
+    assert.equal(await page.locator(".harness-topbar").count(), 0)
+    const calls = await page.evaluate(() => window.store.calls)
+    assert.ok(!calls.includes("listPrograms"), calls.join(","))
+    await page.click('.harness-not-listed [data-action="signout"]')
+    await page.waitForSelector(".harness-signin")
+  })
+})

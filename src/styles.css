@@ -389,6 +389,30 @@ body {
   margin: 0;
 }
 
+.harness-developers ul {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 12px;
+}
+
+.harness-developers li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 0;
+  border-bottom: 1px solid #eee;
+}
+
+.harness-developers .harness-developer-name {
+  font-weight: 600;
+}
+
+.harness-developers .harness-developer-note {
+  flex: 1;
+  color: #666;
+  font-size: 13px;
+}
+
 .harness-account .harness-danger-zone {
   margin-top: 32px;
   padding: 16px;
@@ -519,6 +543,7 @@ body {
 
 .harness-developer button,
 .harness-signin button,
+.harness-not-listed button,
 .harness-account button,
 .harness-inbox button,
 .harness-session button {

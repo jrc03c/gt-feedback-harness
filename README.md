@@ -6,7 +6,7 @@ Embed a GuidedTrack program, screenshot it, draw on the screenshot, type feedbac
 
 ### For developers
 
-1. Open the harness URL and sign in with GitHub.
+1. Open the harness URL and sign in with GitHub. Only GitHub accounts on the developer list get in; anyone else sees a message asking them to have a colleague add them.
 
 2. Register the program's key, with an optional name. The harness gives the program a run link and a test link. You can rename the program later from its card.
 
@@ -15,6 +15,8 @@ Embed a GuidedTrack program, screenshot it, draw on the screenshot, type feedbac
 4. Copy the run link or the test link and send it to reviewers. To address a link to one person, append `&name=` and their name (URL-encoded, so `&name=Bea%20Lee`); the harness fills in the **Your name (optional)** field with it when the run starts, and the reviewer can still change it. To try screenshots through the browser's Screen Capture API instead of the harness's own page redraw, append `&capture=screen`: the browser asks the reviewer once, when they first click **Give feedback**, to share the current tab, and every screenshot in that page load is then a true copy of the screen. On phones, when the reviewer refuses or shares something other than the tab, or when anything else goes wrong, the harness falls back to its usual screenshot, so the link still works everywhere.
 
 Your GitHub username and a Sign out button sit at the top of every developer page. The username links to your account page, where you can delete your account; that removes every program you registered with all its feedback and screenshots, and signing in again afterwards starts a fresh account.
+
+The account page also holds the **Developers** list: the GitHub usernames allowed to use the developer pages. Anyone on the list can add a username (that person can then sign in straight away) or remove one. The list is enforced by the database (`public.allowed_developers`), and its permanent entry cannot be removed, so the list can never be emptied.
 
 Feedback appears in your inbox. Sessions with unresolved items are flagged, and the table sorts by any column when you click its header. Each item shows the annotated screenshot, the typed text, the source lines that were on screen, and the run's variables. Click a screenshot to see it full size or open it in a new tab. You can mark items resolved (they turn gray), download the annotated PNG, and delete sessions.
 

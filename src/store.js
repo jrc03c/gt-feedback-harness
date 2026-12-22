@@ -1,5 +1,6 @@
 import { createClient } from "@supabase/supabase-js"
 import { newShareId } from "./share-id.js"
+import { normalizeGithubUsername } from "./format.js"
 
 export const SCREENSHOT_BUCKET = "screenshots"
 
@@ -159,6 +160,33 @@ export function createStore({
     },
 
     // Developer side
+    // The GitHub usernames allowed to use the developer pages. Empty for
+    // anyone who is not on the list, since only listed developers may read it.
+    async listDevelopers() {
+      return (
+        unwrap(
+          await client
+            .from("allowed_developers")
+            .select("*")
+            .order("github_username", { ascending: true }),
+        ) || []
+      )
+    },
+    async addDeveloper(username) {
+      unwrap(
+        await client
+          .from("allowed_developers")
+          .insert({ github_username: normalizeGithubUsername(username) }),
+      )
+    },
+    async removeDeveloper(username) {
+      unwrap(
+        await client
+          .from("allowed_developers")
+          .delete()
+          .eq("github_username", username),
+      )
+    },
     async listPrograms() {
       return (
         unwrap(

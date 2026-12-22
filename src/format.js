@@ -49,3 +49,18 @@ export function userLabel(user) {
   }
   return "Signed in"
 }
+
+// What a person types for a GitHub username, as the developer list stores
+// it: lowercase, without a leading @ or surrounding spaces.
+export function normalizeGithubUsername(input) {
+  return String(input || "")
+    .trim()
+    .replace(/^@/, "")
+    .toLowerCase()
+}
+
+// GitHub's own rule: letters, digits, and single hyphens between them, at
+// most 39 characters.
+export function isGithubUsername(name) {
+  return /^[a-z0-9]([a-z0-9]|-(?=[a-z0-9])){0,38}$/.test(name)
+}

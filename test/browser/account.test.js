@@ -138,3 +138,115 @@ test("a failed script password generation shows an error", async () => {
     )
   })
 })
+
+const developerNames = page =>
+  page
+    .locator(".harness-developers .harness-developer-name")
+    .evaluateAll(els => els.map(e => e.textContent))
+
+test("the developer list shows who is on it and who added them", async () => {
+  await withPage(async ({ page, baseUrl }) => {
+    await openAccount(page, baseUrl)
+    assert.deepEqual(await developerNames(page), ["hubot", "octocat"])
+    const rows = page.locator(".harness-developers li")
+    assert.match(await rows.nth(0).innerText(), /added by octocat/)
+    assert.match(await rows.nth(1).innerText(), /you/)
+    // The permanent entry has no Remove button.
+    assert.equal(await rows.nth(0).locator("button").count(), 1)
+    assert.equal(await rows.nth(1).locator("button").count(), 0)
+  })
+})
+
+test("adding a developer normalizes the username and keeps a shown script password", async () => {
+  await withPage(async ({ page, baseUrl }) => {
+    await openAccount(page, baseUrl)
+    await page.click('.harness-script-access [data-action="script-password"]')
+    await page.waitForSelector(".harness-script-access pre")
+    await page.fill(".harness-developers input", "  @WillFind ")
+    await page.click('.harness-developers button[type="submit"]')
+    await page.waitForFunction(
+      () => document.querySelectorAll(".harness-developers li").length === 3,
+    )
+    assert.deepEqual(await developerNames(page), [
+      "hubot",
+      "octocat",
+      "willfind",
+    ])
+    assert.match(
+      await page.locator(".harness-developers li").nth(2).innerText(),
+      /added by octocat/,
+    )
+    assert.equal(await page.inputValue(".harness-developers input"), "")
+    assert.equal(await page.locator(".harness-script-access pre").count(), 1)
+  })
+})
+
+test("a malformed or duplicate username shows an error and adds nothing", async () => {
+  await withPage(async ({ page, baseUrl }) => {
+    await openAccount(page, baseUrl)
+    const error = page.locator(".harness-developers .harness-error")
+    await page.fill(".harness-developers input", "not a name")
+    await page.click('.harness-developers button[type="submit"]')
+    await page.waitForSelector(
+      ".harness-developers .harness-error:not([hidden])",
+    )
+    assert.match(await error.innerText(), /doesn't look like a GitHub username/)
+    await page.fill(".harness-developers input", "Hubot")
+    await page.click('.harness-developers button[type="submit"]')
+    await page.waitForFunction(() =>
+      /already on the list/.test(
+        document.querySelector(".harness-developers .harness-error")
+          .textContent,
+      ),
+    )
+    assert.deepEqual(await developerNames(page), ["hubot", "octocat"])
+    const calls = await page.evaluate(() => window.store.calls)
+    assert.ok(!calls.includes("addDeveloper:not a name"), calls.join(","))
+  })
+})
+
+test("removing a developer asks first", async () => {
+  await withPage(async ({ page, baseUrl }) => {
+    const messages = []
+    let accept = false
+    page.on("dialog", dialog => {
+      messages.push(dialog.message())
+      return accept ? dialog.accept() : dialog.dismiss()
+    })
+    await openAccount(page, baseUrl)
+    await page.click('.harness-developers [data-action="remove-developer"]')
+    await page.waitForTimeout(200)
+    assert.deepEqual(await developerNames(page), ["hubot", "octocat"])
+    accept = true
+    await page.click('.harness-developers [data-action="remove-developer"]')
+    await page.waitForFunction(
+      () => document.querySelectorAll(".harness-developers li").length === 1,
+    )
+    assert.deepEqual(await developerNames(page), ["octocat"])
+    assert.match(messages[0], /Remove hubot from the developer list/)
+  })
+})
+
+test("removing yourself warns about losing access and leaves the developer pages", async () => {
+  await withPage(async ({ page, baseUrl }) => {
+    const messages = []
+    page.on("dialog", dialog => {
+      messages.push(dialog.message())
+      dialog.accept()
+    })
+    await openAccount(page, baseUrl)
+    await page.evaluate(() => {
+      window.store.state.developers.find(
+        d => d.github_username === "octocat",
+      ).permanent = false
+      return window.mountAccount()
+    })
+    await page
+      .locator(".harness-developers li", { hasText: "you" })
+      .locator("button")
+      .click()
+    await page.waitForSelector(".harness-not-listed")
+    assert.match(messages[0], /Remove yourself/)
+    assert.equal(await page.locator(".harness-account").count(), 0)
+  })
+})

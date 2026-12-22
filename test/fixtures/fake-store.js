@@ -7,6 +7,10 @@ export function createFakeStore(seed = {}) {
     sessions: seed.sessions ?? [],
     items: seed.items ?? [],
     screenshots: new Map(),
+    developers: seed.developers ?? [
+      { github_username: "hubot", added_by: "octocat", permanent: false },
+      { github_username: "octocat", added_by: null, permanent: true },
+    ],
   }
   const calls = []
   const listeners = []
@@ -21,6 +25,17 @@ export function createFakeStore(seed = {}) {
   const requireUser = () => {
     if (!state.user) throw new Error("Not signed in")
   }
+
+  const username = () =>
+    state.user && state.user.is_anonymous !== true
+      ? ((state.user.user_metadata || {}).user_name || "").toLowerCase()
+      : ""
+  const listed = () =>
+    state.developers.some(d => d.github_username === username())
+  const denied = () =>
+    Object.assign(new Error("new row violates row-level security policy"), {
+      code: "42501",
+    })
 
   const overview = program => {
     const sessions = state.sessions.filter(s => s.program_id === program.id)
@@ -140,6 +155,35 @@ export function createFakeStore(seed = {}) {
         resolved_at: null,
       })
       return id
+    },
+    async listDevelopers() {
+      record("listDevelopers")
+      if (!listed()) return []
+      return [...state.developers].sort((a, b) =>
+        a.github_username.localeCompare(b.github_username),
+      )
+    },
+    async addDeveloper(name) {
+      record(`addDeveloper:${name}`)
+      if (!listed()) throw denied()
+      if (state.developers.some(d => d.github_username === name)) {
+        throw Object.assign(
+          new Error("duplicate key value violates unique constraint"),
+          { code: "23505" },
+        )
+      }
+      state.developers.push({
+        github_username: name,
+        added_by: username(),
+        permanent: false,
+      })
+    },
+    async removeDeveloper(name) {
+      record(`removeDeveloper:${name}`)
+      if (!listed()) return
+      const row = state.developers.find(d => d.github_username === name)
+      if (row && row.permanent) throw denied()
+      state.developers = state.developers.filter(d => d !== row)
     },
     async listPrograms() {
       record("listPrograms")

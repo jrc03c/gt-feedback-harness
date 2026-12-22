@@ -1,19 +1,41 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(38);
+select plan(56);
 
--- Four users: two developers (real accounts) and two anonymous reviewers.
+-- Six users: two listed developers, two anonymous reviewers, a GitHub
+-- account that is not on the developer list, and an email-only account.
 insert into auth.users (id, instance_id, aud, role, email, is_anonymous) values
   ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'dev1@example.com', false),
   ('00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'dev2@example.com', false),
   ('00000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', null, true),
-  ('00000000-0000-0000-0000-000000000004', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', null, true);
+  ('00000000-0000-0000-0000-000000000004', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', null, true),
+  ('00000000-0000-0000-0000-000000000005', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'outsider@example.com', false),
+  ('00000000-0000-0000-0000-000000000006', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'email@example.com', false);
+
+-- GitHub reports usernames in their original case; the list holds lowercase.
+insert into auth.identities (provider_id, user_id, provider, identity_data) values
+  ('101', '00000000-0000-0000-0000-000000000001', 'github', '{"sub": "101", "user_name": "Dev-One"}'),
+  ('102', '00000000-0000-0000-0000-000000000002', 'github', '{"sub": "102", "user_name": "dev-two"}'),
+  ('105', '00000000-0000-0000-0000-000000000005', 'github', '{"sub": "105", "user_name": "outsider"}'),
+  ('00000000-0000-0000-0000-000000000006', '00000000-0000-0000-0000-000000000006', 'email', '{"sub": "00000000-0000-0000-0000-000000000006", "user_name": "jrc03c"}');
+insert into allowed_developers (github_username) values ('dev-one'), ('dev-two');
 
 create function pg_temp.login(uid text, anonymous boolean) returns void language plpgsql as $$
 begin
   perform set_config('request.jwt.claim.sub', uid, true);
   perform set_config('request.jwt.claims',
     json_build_object('sub', uid, 'role', 'authenticated', 'is_anonymous', anonymous)::text, true);
+  perform set_config('role', 'authenticated', true);
+end $$;
+
+-- A signed-in account whose JWT claims a listed username in user_metadata,
+-- which users can edit themselves.
+create function pg_temp.login_spoofing(uid text) returns void language plpgsql as $$
+begin
+  perform set_config('request.jwt.claim.sub', uid, true);
+  perform set_config('request.jwt.claims',
+    json_build_object('sub', uid, 'role', 'authenticated', 'is_anonymous', false,
+      'user_metadata', json_build_object('user_name', 'jrc03c', 'preferred_username', 'jrc03c'))::text, true);
   perform set_config('role', 'authenticated', true);
 end $$;
 
@@ -144,7 +166,62 @@ select lives_ok($$ delete from sessions where id = '20000000-0000-0000-0000-0000
 select pg_temp.logout();
 select is((select count(*) from items where session_id = '20000000-0000-0000-0000-000000000001')::int, 0,
   'the session''s items were deleted with it');
--- 35-38: delete_account removes only the caller, and only for developers
+-- 33-36: only GitHub accounts on the developer list are developers
+select pg_temp.login('00000000-0000-0000-0000-000000000005', false);
+select throws_ok($$ insert into programs (owner_id, gt_key, share_id)
+  values ('00000000-0000-0000-0000-000000000005', 'out1234', 'CCCCCCCCCCCCCCCCCCCCCCCC') $$,
+  '42501', null, 'a GitHub account that is not on the list cannot register a program');
+select pg_temp.login_spoofing('00000000-0000-0000-0000-000000000005');
+select throws_ok($$ insert into programs (owner_id, gt_key, share_id)
+  values ('00000000-0000-0000-0000-000000000005', 'out1234', 'CCCCCCCCCCCCCCCCCCCCCCCC') $$,
+  '42501', null, 'claiming a listed username in user_metadata does not help');
+select pg_temp.login_spoofing('00000000-0000-0000-0000-000000000006');
+select throws_ok($$ insert into programs (owner_id, gt_key, share_id)
+  values ('00000000-0000-0000-0000-000000000006', 'eml1234', 'DDDDDDDDDDDDDDDDDDDDDDDD') $$,
+  '42501', null, 'an email-only account cannot register a program');
+select pg_temp.login_anon();
+select throws_ok($$ select * from allowed_developers $$,
+  '42501', null, 'the anon role cannot read the developer list');
+
+-- 37-39: people who are not on the list cannot read or change it
+select pg_temp.login('00000000-0000-0000-0000-000000000005', false);
+select is((select count(*) from allowed_developers)::int, 0, 'an unlisted account cannot read the list');
+select throws_ok($$ insert into allowed_developers (github_username) values ('outsider') $$,
+  '42501', null, 'an unlisted account cannot add itself');
+select pg_temp.login('00000000-0000-0000-0000-000000000003', true);
+select is((select count(*) from allowed_developers)::int, 0, 'a reviewer cannot read the list');
+
+-- 40-46: listed developers read the list and add to it
+select pg_temp.login('00000000-0000-0000-0000-000000000001', false);
+select results_eq($$ select github_username from allowed_developers order by 1 $$,
+  $$ values ('dev-one'), ('dev-two'), ('igormscaldini'), ('jrc03c'), ('lyudmil'), ('willfind') $$,
+  'a developer reads the whole list, seeded names included');
+select lives_ok($$ insert into allowed_developers (github_username) values ('outsider') $$,
+  'a developer adds a username');
+select is((select added_by from allowed_developers where github_username = 'outsider'), 'dev-one',
+  'the database records who added it');
+select throws_ok($$ insert into allowed_developers (github_username) values ('Not-Lowercase') $$,
+  '23514', null, 'usernames must be lowercase');
+select throws_ok($$ insert into allowed_developers (github_username) values ('double--hyphen') $$,
+  '23514', null, 'usernames must look like GitHub usernames');
+select throws_ok($$ insert into allowed_developers (github_username, permanent) values ('sneaky', true) $$,
+  '42501', null, 'a developer cannot mark a row permanent');
+select pg_temp.login('00000000-0000-0000-0000-000000000005', false);
+select lives_ok($$ insert into programs (id, owner_id, gt_key, share_id)
+  values ('10000000-0000-0000-0000-000000000005', '00000000-0000-0000-0000-000000000005', 'out1234', 'CCCCCCCCCCCCCCCCCCCCCCCC') $$,
+  'once added, that account can register a program');
+
+-- 47-50: removing a username, except a permanent one
+select pg_temp.login('00000000-0000-0000-0000-000000000002', false);
+select lives_ok($$ delete from allowed_developers where github_username = 'outsider' $$,
+  'a developer removes a username');
+select throws_ok($$ delete from allowed_developers where github_username = 'jrc03c' $$,
+  '42501', null, 'a permanent username cannot be removed');
+select pg_temp.login('00000000-0000-0000-0000-000000000005', false);
+select is((select count(*) from programs)::int, 0, 'a removed account no longer sees its programs');
+select lives_ok($$ select delete_account() $$, 'an unlisted account can still delete itself');
+
+-- 51-54: delete_account removes only the caller, and never for reviewers
 select pg_temp.login('00000000-0000-0000-0000-000000000003', true);
 select throws_ok($$ select delete_account() $$, '42501', null,
   'an anonymous reviewer cannot delete an account');

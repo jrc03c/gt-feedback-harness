@@ -58,8 +58,31 @@ async function show(
     )
     return
   }
+  // Only listed developers can read the list, so an empty one means this
+  // account is not on it.
+  if ((await store.listDevelopers()).length === 0) {
+    renderNotListed(root, store, user)
+    return
+  }
   await render(user)
   renderTopbar(root, store, user)
+}
+
+function renderNotListed(root, store, user) {
+  root.innerHTML = `
+    <main class="harness-home harness-not-listed">
+      <h1>GuidedTrack Feedback Harness</h1>
+      <p>You are signed in as <strong class="harness-user"></strong>, but that GitHub account isn't on the developer list. Ask a colleague who uses the harness to add your GitHub username from their account page, then reload this page.</p>
+      <button type="button" data-action="signout">Sign out</button>
+    </main>`
+  root.querySelector(".harness-user").textContent = userLabel(user)
+  root.querySelector("button").addEventListener("click", async () => {
+    try {
+      await store.signOut()
+    } catch (failure) {
+      renderErrorBanner(root, `Could not sign out: ${failure.message}`)
+    }
+  })
 }
 
 // The bar every developer page starts with: who is signed in (linking to the
