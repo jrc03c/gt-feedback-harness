@@ -1,10 +1,29 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
+import { execFile } from "node:child_process"
+import { mkdtemp, writeFile } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import path from "node:path"
+import { promisify } from "node:util"
 import {
   overlaySvg,
   flattenCommand,
   createFlattener,
 } from "../../../src/cli/flatten.js"
+
+const exec = promisify(execFile)
+
+async function imageMagick() {
+  for (const tool of ["magick", "convert"]) {
+    try {
+      await exec(tool, ["-version"])
+      return tool
+    } catch {
+      // Try the next command.
+    }
+  }
+  return null
+}
 
 const size = { width: 800, height: 600 }
 const annotations = [
@@ -46,9 +65,49 @@ test("flattenCommand resizes the raw screenshot to css pixels and composites the
       },
       "magick",
     ),
-    ["magick", "a.webp", "-resize", "800x600!", "a.svg", "-composite", "a.png"],
+    [
+      "magick",
+      "a.webp",
+      "-resize",
+      "800x600!",
+      "-background",
+      "none",
+      "a.svg",
+      "-composite",
+      "a.png",
+    ],
   )
 })
+
+test("ImageMagick keeps the screenshot visible under the overlay", async t => {
+  const tool = await imageMagick()
+  if (!tool) return t.skip("ImageMagick is not installed")
+  const dir = await mkdtemp(path.join(tmpdir(), "harness-flatten-"))
+  const spec = {
+    raw: path.join(dir, "raw.png"),
+    overlay: path.join(dir, "overlay.svg"),
+    out: path.join(dir, "out.png"),
+    width: 80,
+    height: 60,
+  }
+  await exec(tool, ["-size", "160x120", "xc:rgb(0,128,0)", spec.raw])
+  await writeFile(spec.overlay, overlaySvg(annotations, spec))
+  await exec(...split(flattenCommand(spec, tool)))
+  const pixel = async (x, y) =>
+    (
+      await exec(tool, [spec.out, "-format", `%[pixel:p{${x},${y}}]`, "info:"])
+    ).stdout.trim()
+  assert.match(await pixel(70, 5), /^srgba?\(0,128,0(,1)?\)$/, "the screenshot")
+  assert.match(
+    await pixel(2, 3),
+    /^srgba?\(229,57,53(,1)?\)$/,
+    "the pen stroke",
+  )
+})
+
+function split([command, ...args]) {
+  return [command, args]
+}
 
 test("the flattener uses the first ImageMagick command that runs, and reports when none does", async () => {
   const runs = []

@@ -1,6 +1,7 @@
 // Flattens annotations onto a screenshot from the command line. The overlay
 // is the same static SVG the inbox draws. ImageMagick composites it onto the
-// raw image when installed; otherwise Playwright's Chromium renders the two
+// raw image when installed (with a transparent background for the SVG, which
+// ImageMagick otherwise paints white over the screenshot); otherwise Playwright's Chromium renders the two
 // stacked, when it is installed (it is in the dev container). Either way the
 // raw image is drawn at CSS pixels, because the capture is scaled by the
 // device pixel ratio while the overlay is drawn in CSS pixels.
@@ -21,6 +22,8 @@ export function flattenCommand({ raw, overlay, out, width, height }, tool) {
     raw,
     "-resize",
     `${width}x${height}!`,
+    "-background",
+    "none",
     overlay,
     "-composite",
     out,
