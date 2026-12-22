@@ -8,6 +8,7 @@ import { credentials, readEnvFile } from "../src/cli/env.js"
 import { createGuidedTrack } from "../src/cli/guidedtrack.js"
 import { createFlattener } from "../src/cli/flatten.js"
 import { createCommands } from "../src/cli/commands.js"
+import { installSkill } from "../src/cli/skill.js"
 import { createStore } from "../src/store.js"
 import {
   HARNESS_PAGE_URL,
@@ -31,11 +32,15 @@ Commands
   unregister <program key or id>
       Delete the program from the harness with all its sessions, feedback,
       and screenshots. Its links stop working. No confirmation is asked.
+  install-skill [--dir DIR]
+      Copy the agent skill that teaches coding agents to use this tool into
+      DIR/gt-feedback-harness (default DIR ".claude/skills"), replacing an
+      older copy. Needs no credentials.
 
 Credentials, from the environment or a .env file in the current directory
   GT_FEEDBACK_HARNESS_EMAIL, GT_FEEDBACK_HARNESS_PASSWORD
       Your harness email and a script password from the harness's account
-      page. Needed by every command.
+      page. Needed by every command except install-skill.
   GT_EMAIL, GT_PASSWORD
       Your GuidedTrack login. Needed by setup to look a program up by name
       and to allow the harness page; without them setup accepts a key only.
@@ -51,6 +56,7 @@ const COMMANDS = [
   "resolve",
   "unresolve",
   "unregister",
+  "install-skill",
 ]
 
 async function main(argv) {
@@ -61,6 +67,11 @@ async function main(argv) {
   }
   if (!COMMANDS.includes(command)) {
     throw new Error(`Unknown command "${command}". Run with --help.`)
+  }
+  if (command === "install-skill") {
+    const dir = typeof flags.dir === "string" ? flags.dir : undefined
+    print(await installSkill({ dir }))
+    return
   }
   const env = process.env
   const file = readEnvFile(path.join(process.cwd(), ".env"))
@@ -102,6 +113,10 @@ async function main(argv) {
   }
   await store.signInWithPassword(harness.email, harness.password)
   const result = await handlers[command]()
+  print(result)
+}
+
+function print(result) {
   process.stdout.write(JSON.stringify(result, null, 2) + "\n")
 }
 

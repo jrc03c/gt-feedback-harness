@@ -51,8 +51,11 @@ npx gt-feedback-harness sessions <key or id>
 npx gt-feedback-harness feedback <key or id> --out feedback   # add --all for resolved items too
 npx gt-feedback-harness resolve <item id>         # or unresolve
 npx gt-feedback-harness unregister <key or id>    # deletes its feedback too
+npx gt-feedback-harness install-skill             # teaches coding agents to use all of this
 npx gt-feedback-harness --help
 ```
+
+`install-skill` copies an agent skill into the project at `.claude/skills/gt-feedback-harness/SKILL.md` (pass `--dir` for another skills directory, such as `.agents/skills`). With it in place, a coding agent working in the project knows the harness exists, when to reach for it, and how to act on feedback: look at every annotated screenshot, leave questions and opinions for you, mark items resolved only after the fix is pushed to GuidedTrack, and never run `unregister` unasked. The command needs no credentials. Run it again after updating the package so the skill matches the installed CLI, and commit the file if you want collaborators' agents to have it too. The skill's source is `skills/gt-feedback-harness/SKILL.md`.
 
 `setup` is safe to repeat: it adds the harness URL to the program's Publish page only if it is missing, registers the program only if it is new, and always prints the run and test links. Without GuidedTrack credentials it accepts a key only and skips the Publish page step.
 
@@ -60,7 +63,7 @@ npx gt-feedback-harness --help
 
 `unregister` deletes a program from the harness along with all of its sessions, feedback, and screenshots, without asking for confirmation. It does not touch the program on GuidedTrack, including the harness URL on its Publish page.
 
-A typical agent loop: push the program to GuidedTrack, run `setup`, give the links to a reviewer, then run `feedback` and `resolve` as items are handled.
+A typical agent loop: push the program to GuidedTrack, run `setup`, give the links to a reviewer, then run `feedback`, fix what was reported, push again, and `resolve` the items that are fixed.
 
 ## Known limits
 
